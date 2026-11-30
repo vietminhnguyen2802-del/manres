@@ -1,0 +1,24 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "hotpot-server",
+  "version-string": "1.0.0",
+  "description": "Lửa Hồng C++ backend (Drogon) — dependencies for Windows/vcpkg builds",
+  "dependencies": [
+    {
+      "name": "drogon",
+      "default-features": false,
+      "features": [
+        "postgres",
+        "sqlite3",
+        "ctl"
+      ]
+    },
+    "jsoncpp",
+    "openssl",
+    "zlib",
+    "sqlite3",
+    "libpq",
+    "catch2"
+  ],
+  "builtin-baseline": "ec48c11eae9448c8c6e7739d93e06fa2433aa95f"
+}

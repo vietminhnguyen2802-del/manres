@@ -1,0 +1,28 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: hotpot
+      POSTGRES_PASSWORD: hotpot
+      POSTGRES_DB: hotpot
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hotpot"]
+      interval: 5s
+      retries: 10
+  app:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["3000:3000"]
+    env_file: [.env]
+    # Everything else (secrets, APP_URL, COOKIE_SECURE, …) comes from .env.
+    environment:
+      DATABASE_URL: postgresql://hotpot:hotpot@db:5432/hotpot
+      HOST: "0.0.0.0"
+      PORT: "3000"   # the C++ server always listens on 3000 inside the container; change the published port in "ports" instead
+    volumes: [uploads:/data/uploads]
+    restart: unless-stopped
+volumes:
+  pgdata:
+  uploads:

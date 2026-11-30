@@ -1,0 +1,21 @@
+node_modules
+.next
+.data
+public/uploads/*
+!public/uploads/.gitkeep
+.env
+*.pyc
+__pycache__
+.venv
+.logs
+.next-test
+dist
+.next-build
+*.tsbuildinfo
+/qr/
+/out/
+/.web-build/
+
+# C++ server build trees
+/server/build*/
+/dist/
