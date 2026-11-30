@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Sparkles, Clock, MapPin, QrCode, Phone, ArrowRight, Check, Star, Users, Plus } from "lucide-react";
@@ -22,6 +23,10 @@ const ask = (message: string) => window.dispatchEvent(new CustomEvent("open-chat
 export default function Home() {
   const { t, L, lang, table, toast, add, openProduct, openPicker } = useApp();
   const d = useMenu();
+  const [liveReviews, setLiveReviews] = useState<any[]>([]);
+  useEffect(() => {
+    fetch("/api/reviews").then((r) => (r.ok ? r.json() : null)).then((j) => { if (j?.reviews?.length) setLiveReviews(j.reviews.slice(0, 3)); }).catch(() => {});
+  }, []);
   const items = d?.products.filter((p) => p.kind !== "combo") ?? [];
   const best = items.filter((p) => p.is_best_seller).slice(0, 4);
   const used = new Set(best.map((p) => p.id));
@@ -34,17 +39,17 @@ export default function Home() {
   return (
     <div>
       {/* Hero */}
-      <section className="relative isolate flex h-[86svh] max-h-[860px] min-h-[600px] items-end overflow-hidden sm:items-center">
-        <Image src="/images/hero.jpg" alt="" fill priority quality={72} sizes="(max-width: 640px) 150vw, 100vw" className="-z-20 object-cover object-[72%_50%] sm:object-center lg:animate-kenburns" />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-bg via-black/55 to-black/30 sm:bg-gradient-to-r sm:from-black/90 sm:via-black/60 sm:to-black/10" />
-        <div className="absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-t from-bg to-transparent" />
-        <div className="container-x pb-24 sm:pb-0">
-          <div className="max-w-2xl animate-rise space-y-6">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-secondary ring-1 ring-inset ring-white/15">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-secondary" />{t("hero.eyebrow")}
+      <section className="relative isolate flex h-[78svh] max-h-[760px] min-h-[540px] items-end overflow-hidden sm:items-center">
+        <Image src="/images/hero.jpg" alt="" fill priority quality={72} sizes="(max-width: 640px) 150vw, 100vw" className="-z-20 object-cover object-[72%_50%] sm:object-center" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-bg via-black/60 to-black/35 sm:bg-gradient-to-r sm:from-black/90 sm:via-black/65 sm:to-black/20" />
+        <div className="absolute inset-x-0 bottom-0 -z-10 h-32 bg-gradient-to-t from-bg to-transparent" />
+        <div className="container-x pb-20 sm:pb-0">
+          <div className="max-w-xl animate-rise space-y-5">
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-secondary ring-1 ring-inset ring-white/15">
+              <span className="h-1.5 w-1.5 rounded-full bg-secondary" />{t("hero.eyebrow")}
             </span>
-            <h1 className="h-display text-[2.6rem] leading-[1.05] sm:text-6xl lg:text-7xl">{t("hero.title")}</h1>
-            <p className="max-w-xl text-base leading-relaxed text-neutral-200 sm:text-lg">{t("hero.sub")}</p>
+            <h1 className="h-display text-3xl leading-[1.14] sm:text-5xl lg:text-[3.35rem]">{t("hero.title")}</h1>
+            <p className="max-w-lg text-[15px] leading-relaxed text-neutral-300 sm:text-[17px]">{t("hero.sub")}</p>
             <div className="flex flex-wrap gap-3">
               <Link href="/menu" className="btn-primary h-12 px-6 text-base">{table ? `${t("cta.order")} · ${t("table")} ${table.number}` : t("cta.order")}<ArrowRight size={18} /></Link>
               <button className="btn-ghost h-12 bg-black/40 px-6 text-base" onClick={() => window.dispatchEvent(new Event("open-chat"))}><Sparkles size={18} className="text-secondary" />{t("cta.askMia")}</button>
@@ -149,13 +154,16 @@ export default function Home() {
 
         {/* Reviews */}
         <section>
-          <SectionHead eyebrow="★★★★★" title={t("home.reviews")} sub={t("home.reviewsNote")} />
+          <SectionHead eyebrow="★★★★★" title={t("home.reviews")} sub={liveReviews.length ? (lang === "vi" ? "Đánh giá thực tế từ khách hàng tại bàn" : "Verified guest reviews") : t("home.reviewsNote")} />
           <div className="grid gap-4 md:grid-cols-3">
-            {REVIEWS.map(([n, vi, en], i) => (
-              <figure key={n} className="card flex flex-col gap-4 p-6">
-                <div className="flex text-secondary" role="img" aria-label="5/5">{Array.from({ length: 5 }).map((_, k) => <Star key={k} size={16} fill="currentColor" />)}</div>
-                <blockquote className="flex-1 leading-relaxed text-neutral-200">“{lang === "vi" ? vi : en}”</blockquote>
-                <figcaption className="flex items-center gap-3"><span className={`grid h-10 w-10 place-items-center rounded-full text-sm font-bold text-white ${["bg-gradient-to-br from-primary to-primary-deep", "bg-gradient-to-br from-secondary to-primary", "bg-gradient-to-br from-emerald-500 to-teal-700"][i]}`}>{n.split(" ").map((w) => w[0]).join("").slice(0, 2)}</span><span className="text-sm font-semibold">{n}</span></figcaption>
+            {(liveReviews.length
+              ? liveReviews.map((r) => ({ name: r.customer_name, text: r.comment, rating: Number(r.rating || 5) }))
+              : REVIEWS.map(([n, vi, en]) => ({ name: n, text: lang === "vi" ? vi : en, rating: 5 }))
+            ).map((rv, i) => (
+              <figure key={`${rv.name}-${i}`} className="card flex flex-col gap-4 p-6">
+                <div className="flex text-secondary" role="img" aria-label={`${rv.rating}/5`}>{Array.from({ length: rv.rating }).map((_, k) => <Star key={k} size={16} fill="currentColor" />)}</div>
+                <blockquote className="flex-1 leading-relaxed text-neutral-200">“{rv.text}”</blockquote>
+                <figcaption className="flex items-center gap-3"><span className={`grid h-10 w-10 place-items-center rounded-full text-sm font-bold text-white ${["bg-gradient-to-br from-primary to-primary-deep", "bg-gradient-to-br from-secondary to-primary", "bg-gradient-to-br from-emerald-500 to-teal-700"][i % 3]}`}>{rv.name.split(" ").map((w: string) => w[0]).join("").slice(0, 2)}</span><span className="text-sm font-semibold">{rv.name}</span></figcaption>
               </figure>
             ))}
           </div>

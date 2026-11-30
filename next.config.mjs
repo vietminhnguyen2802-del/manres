@@ -5,7 +5,7 @@ const exportMode = process.env.NEXT_EXPORT === "1";
 const apiPort = process.env.API_PORT || "3400";
 
 const nextConfig = {
-  ...(exportMode ? { output: "export", trailingSlash: false } : { output: "standalone" }),
+  ...(exportMode ? { output: "export", trailingSlash: false } : {}),
   distDir: process.env.NEXT_DIST_DIR || ".next",
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
   typescript: { ignoreBuildErrors: false },

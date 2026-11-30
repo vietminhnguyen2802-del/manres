@@ -5,9 +5,9 @@ import { useState, useEffect } from "react";
 import { Flame, Menu as MenuIcon, ShoppingBag, X, User, CheckCircle2, AlertCircle, LogIn, QrCode } from "lucide-react";
 import { useApp } from "./Providers";
 
-const LINKS: [string, string][] = [["/", "nav.home"], ["/menu", "nav.menu"], ["/hotpot", "nav.hotpot"], ["/bbq", "nav.bbq"], ["/combos", "nav.combo"], ["/promotions", "nav.promo"], ["/orders", "nav.orders"], ["/contact", "nav.contact"]];
-const XL_ONLY = ["/hotpot", "/bbq", "/contact"];
-export const isBackOffice = (p: string) => p.startsWith("/staff") || p.startsWith("/admin");
+const LINKS: [string, string][] = [["/", "nav.home"], ["/menu", "nav.menu"], ["/combos", "nav.combo"], ["/promotions", "nav.promo"], ["/orders", "nav.orders"], ["/pricing", "nav.pricing"], ["/contact", "nav.contact"]];
+const XL_ONLY = ["/contact"];
+export const isBackOffice = (p: string) => p.startsWith("/staff") || p.startsWith("/admin") || p.startsWith("/super-admin");
 
 export function Logo({ compact = false, tight = false }: { compact?: boolean; tight?: boolean }) {
   return (
@@ -36,22 +36,22 @@ export function Header() {
   const [role, setRole] = useState<string | null>(null);
   useEffect(() => { fetch("/api/auth/me").then((r) => r.json()).then((j) => setRole(j.user?.role ?? null)).catch(() => {}); setOpen(false); }, [path]);
   if (isBackOffice(path)) return <Toasts toasts={toasts} />;
-  const account = role ? (role === "customer" ? "/orders" : role === "admin" ? "/admin" : "/staff") : "/login";
+  const account = role ? (role === "super_admin" ? "/super-admin" : role === "admin" || role === "tenant_admin" ? "/admin" : role === "staff" ? "/staff" : "/orders") : "/login";
   const active = (h: string) => (h === "/" ? path === "/" : path.startsWith(h));
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-line bg-bg/80 backdrop-blur-xl backdrop-saturate-150">
-        <div className="container-x flex h-[60px] items-center gap-2">
+      <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-2 px-4 sm:px-6">
           <Link href="/" className="mr-1 shrink-0 rounded-xl sm:mr-2"><Logo tight /></Link>
-          <nav className="ml-2 hidden items-center gap-0.5 lg:flex" aria-label="Main">
+          <nav className="hidden shrink-0 items-center gap-0.5 lg:flex" aria-label="Main">
             {LINKS.map(([h, k]) => (
               <Link key={h} href={h} aria-current={active(h) ? "page" : undefined}
-                className={`relative whitespace-nowrap rounded-full px-2.5 py-2 text-sm font-medium transition xl:px-3 ${XL_ONLY.includes(h) ? "hidden xl:block" : ""} ${active(h) ? "text-white" : "text-muted hover:text-white"}`}>
-                {t(k)}{active(h) && <span className="absolute inset-x-3 -bottom-[11px] h-0.5 rounded-full bg-primary" />}
+                className={`relative whitespace-nowrap rounded-full px-2.5 py-2 text-[13.5px] font-medium transition xl:px-3 ${XL_ONLY.includes(h) ? "hidden 2xl:block" : ""} ${active(h) ? "bg-white/[.08] text-white" : "text-neutral-400 hover:text-white"}`}>
+                {t(k)}
               </Link>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
             {table ? (
               <button onClick={() => openPicker()} title={t("tp.change")} className="chip h-8 whitespace-nowrap bg-secondary-soft px-3 text-secondary ring-1 ring-inset ring-secondary/30" data-testid="table-chip"><span className="h-1.5 w-1.5 rounded-full bg-secondary" />{t("table")} {table.number}</button>
             ) : (

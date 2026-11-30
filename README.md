@@ -1,5 +1,31 @@
-# Lửa Hồng — AI Hotpot & BBQ Platform
+# Lửa Hồng — AI Profit Engine SaaS F&B Platform
 
+> **Phiên bản Cloud SaaS Multi-Tenant (Next.js 15 + PostgreSQL + AI Profit Engine)** — Sẵn sàng đẩy lên **GitHub** và Deploy miễn phí lên **Vercel + Neon/Supabase**.
+
+## Hướng dẫn Deploy Online Miễn Phí (GitHub + Vercel + Neon/Supabase)
+1. **Đẩy mã nguồn lên GitHub** (tệp `.env` và `.data/` đã được chặn sẵn trong `.gitignore`, tuyệt đối không lộ khóa API).
+2. **Tạo CSDL PostgreSQL miễn phí** trên [Neon](https://neon.tech) hoặc [Supabase](https://supabase.com) và copy chuỗi kết nối `DATABASE_URL`.
+3. **Deploy lên [Vercel](https://vercel.com):**
+   - Import repo GitHub vào Vercel.
+   - Thêm biến môi trường (**Environment Variables**):
+     - `DATABASE_URL` = chuỗi PostgreSQL từ Neon/Supabase (nếu bỏ trống, hệ thống tự dùng PGlite nội bộ để chạy thử).
+     - `JWT_SECRET` và `TABLE_SESSION_SECRET` (chuỗi ngẫu nhiên ≥ 32 ký tự).
+     - `GEMINI_API_KEY` (tùy chọn từ Google AI Studio Free Tier; nếu bỏ trống vẫn chạy mượt bằng Rule Engine thông minh).
+     - `NEXT_PUBLIC_DEMO_SANDBOX=true`
+   - Bấm **Deploy** (lệnh build mặc định `npm run build` / `next build`).
+
+### Tài khoản Demo 4 cấp (1-Click tại `/login`)
+| Vai trò | Email | Mật khẩu | Trang truy cập |
+|---|---|---|---|
+| **Super Admin (Chủ Web SaaS)** | `superadmin@demo.local` | `super123` | `/super-admin` (Unit Economics, cấp/thu hồi gói) |
+| **Chủ quán Lửa Hồng (Tenant 1)** | `admin@demo.local` | `admin123` | `/admin` (3 Đồng hồ AI, P&L Simulator, BOM, Ca, CRM) |
+| **Chủ quán Phố Đêm (Tenant 2)** | `owner2@demo.local` | `owner123` | `/admin` (Kiểm chứng cô lập Multi-Tenant) |
+| **Nhân viên (Staff)** | `staff@demo.local` | `staff123` | `/staff` (Đơn bàn, Yêu cầu, SOP & Menu Quiz) |
+| **Khách hàng (Customer)** | `customer@demo.local` | `customer123` | `/menu`, `/orders` (Tích dấu & Đánh giá) |
+
+---
+
+## Bản gốc C++20 (Local/Docker)
 Digital menu, QR table ordering, AI waiter **Mia**, grill-plate replacement requests, staff dashboard and admin back-office.
 Admin-only **AI Business Analyst**: profit per item/combo from cost prices, KPIs, menu engineering, budget combo optimizer, price simulator, proposals applied only after admin confirmation, and a manager chat ([docs/AI_BUSINESS_ANALYST.md](docs/AI_BUSINESS_ANALYST.md)).
 **Backend in C++20 (Drogon)** — one binary serves the REST API, Server-Sent Events and the statically exported Next.js frontend. Database: **PostgreSQL** (`DATABASE_URL`) or embedded **SQLite** (zero setup).

@@ -1,8 +1,9 @@
 "use client";
 // AI Business Analyst tab (admin only): shared filters + sections A–D. Spec: docs/AI_BUSINESS_ANALYST.md §6.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { AlertTriangle, BarChart3, Bot, Database, Gauge, Lightbulb, PackagePlus, Trash2 } from "lucide-react";
 import { useApp } from "@/components/Providers";
+import { SlidingTabs } from "@/components/Motion";
 import { BA_MOCK, baCall, baQuery, type BaFilter, type DataMode, type Overview as Ov, type RangeKey } from "@/lib/ba";
 import { Overview } from "./Overview";
 import { Kpis } from "./Kpis";
@@ -17,16 +18,21 @@ const MODES: DataMode[] = ["real", "demo", "all"];
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 
 const Seg = <T extends string>({ value, opts, label, onChange, tid, lbl }: { value: T; opts: T[]; label: string; onChange: (v: T) => void; tid: string; lbl: (v: T) => string }) => (
-  <div role="radiogroup" aria-label={label} className="no-scrollbar inline-flex max-w-full gap-1 overflow-x-auto rounded-full bg-black/30 p-1 ring-1 ring-inset ring-white/10">
-    {opts.map((o) => <button key={o} type="button" role="radio" aria-checked={value === o} data-testid={`${tid}-${o}`} onClick={() => onChange(o)} className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3.5 text-sm font-semibold transition ${value === o ? "bg-white text-neutral-900" : "text-muted hover:text-white"}`}>{lbl(o)}</button>)}
-  </div>
+  <SlidingTabs
+    variant="light"
+    value={value}
+    onChange={onChange}
+    ariaLabel={label}
+    items={opts.map((o) => ({ key: o, label: lbl(o), testId: `${tid}-${o}` }))}
+  />
 );
 
 export function Analyst({ onGoMenu }: { onGoMenu: () => void }) {
   const { t, toast } = useApp();
   const [f, setF] = useState<BaFilter>({ range: "7d", from: "", to: "", data: "real" });
   const [sec, setSec] = useState<Sec>("overview"), [seen, setSeen] = useState<Set<Sec>>(new Set(["overview"]));
-  const [ov, setOv] = useState<Ov | null>(null), [err, setErr] = useState(""), [ovTick, setOvTick] = useState(0);
+  const [, startTransition] = useTransition();
+  const [ov, setOv] = useState<Ov | null>(null), [ovLoading, setOvLoading] = useState(false), [err, setErr] = useState(""), [ovTick, setOvTick] = useState(0);
   const [demoSeen, setDemoSeen] = useState<Record<string, boolean>>({});
   const [chat, setChat] = useState<ChatMsg[]>([]), [focus, setFocus] = useState<string | null>(null);
   const [dlg, setDlg] = useState<null | "load" | "clear">(null), [gen, setGen] = useState({ days: 30, ordersPerDay: 25 }), [busy, setBusy] = useState(false);
@@ -35,11 +41,15 @@ export function Analyst({ onGoMenu }: { onGoMenu: () => void }) {
 
   useEffect(() => {
     if (!q || badRange) return;
-    let live = true; setOv(null); setErr("");
-    baCall<Ov>(`/api/admin/ba/overview?${q}`).then((r) => { if (!live) return; r.ok ? setOv(r.data) : setErr(r.status === 401 || r.status === 403 ? t("ba.forbidden") : r.error); });
+    let live = true; setOvLoading(true); setErr("");
+    baCall<Ov>(`/api/admin/ba/overview?${q}`).then((r) => {
+      if (!live) return;
+      setOvLoading(false);
+      r.ok ? setOv(r.data) : setErr(r.status === 401 || r.status === 403 ? t("ba.forbidden") : r.error);
+    });
     return () => { live = false; };
   }, [q, ovTick, badRange]); // eslint-disable-line react-hooks/exhaustive-deps
-  const go = (s: Sec) => { setSec(s); setSeen((x) => new Set(x).add(s)); };
+  const go = (s: Sec) => { startTransition(() => { setSec(s); setSeen((x) => new Set(x).add(s)); }); };
   const markDemo = useCallback((k: string) => (b: boolean) => setDemoSeen((x) => (x[k] === b ? x : { ...x, [k]: b })), []);
   const demo = f.data === "demo" || !!ov?.usesDemo || Object.values(demoSeen).some(Boolean);
 
@@ -81,9 +91,13 @@ export function Analyst({ onGoMenu }: { onGoMenu: () => void }) {
         {ov && <p className="text-xs text-muted">{ov.range.label} · {ov.range.from} → {ov.range.to}</p>}
       </div>
       {demo && <div role="status" data-testid="ba-demo-banner" className="flex items-center gap-3 rounded-2xl border-2 border-warn/60 bg-warn/15 px-4 py-3 text-sm font-semibold text-amber-200"><AlertTriangle size={20} className="shrink-0" /><span><span className="mr-2 rounded-md bg-warn px-1.5 py-0.5 text-xs font-extrabold tracking-widest text-neutral-900">DEMO</span>{t("ba.demoBanner")}</span></div>}
-      <nav className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1" aria-label={t("ba.sections")}>
-        {SECS.map(([k, l, I]) => <button key={k} data-testid={`ba-sec-${k}`} aria-current={sec === k ? "page" : undefined} onClick={() => go(k)} className={sec === k ? "pill-on" : "pill-off"}><I size={16} />{t(l)}</button>)}
-      </nav>
+      <SlidingTabs
+        variant="amber"
+        value={sec}
+        onChange={go}
+        ariaLabel={t("ba.sections")}
+        items={SECS.map(([k, l, I]) => ({ key: k, label: t(l), icon: I, testId: `ba-sec-${k}` }))}
+      />
       {err && <Note tone="err" tid="ba-error">{err}</Note>}
       {ov && sec !== "chat" && (!ov.hasData || ov.missing.length > 0) && (
         <section className={`card space-y-3 p-5 ${!ov.hasData ? "border-2 border-dashed border-white/15" : ""}`} data-testid={ov.hasData ? "ba-missing" : "ba-empty"}>
@@ -99,11 +113,11 @@ export function Analyst({ onGoMenu }: { onGoMenu: () => void }) {
       )}
       {q && !badRange && !ov && !err && sec === "overview" && <Skel n={8} cols="grid-cols-2 md:grid-cols-4" />}
       {q && !badRange && <>
-        <div hidden={sec !== "overview"}>{ov?.hasData && <Overview ov={ov} />}</div>
-        {seen.has("kpi") && <div hidden={sec !== "kpi"}><Kpis q={q} onDemo={markDemo("kpi")} /></div>}
-        {seen.has("optimize") && <div hidden={sec !== "optimize"}><Optimize q={q} ov={ov} focusId={focus} onApplied={() => setOvTick((x) => x + 1)} onDemo={markDemo("opt")} /></div>}
+        <div hidden={sec !== "overview"} className={`animate-panel-in transition-opacity duration-200 ${ovLoading ? "opacity-65" : "opacity-100"}`}>{ov?.hasData && <Overview ov={ov} />}</div>
+        {seen.has("kpi") && <div hidden={sec !== "kpi"} className="animate-panel-in"><Kpis q={q} onDemo={markDemo("kpi")} /></div>}
+        {seen.has("optimize") && <div hidden={sec !== "optimize"} className="animate-panel-in"><Optimize q={q} ov={ov} focusId={focus} onApplied={() => setOvTick((x) => x + 1)} onDemo={markDemo("opt")} /></div>}
       </>}
-      {seen.has("chat") && <div hidden={sec !== "chat"}><Chat msgs={chat} setMsgs={setChat} filter={f} onOpenProposal={(id) => { setFocus(id); go("optimize"); }} /></div>}
+      {seen.has("chat") && <div hidden={sec !== "chat"} className="animate-panel-in"><Chat msgs={chat} setMsgs={setChat} filter={f} onOpenProposal={(id) => { setFocus(id); go("optimize"); }} /></div>}
       <Confirm open={dlg === "load"} tid="ba-demo-load-dialog" title={t("ba.loadDemo")} confirmLabel={t("ba.loadDemo")} busy={busy} onConfirm={runDemo} onClose={() => setDlg(null)}
         lines={[t("ba.loadL1").replace("{d}", String(gen.days)).replace("{n}", String(gen.ordersPerDay)), t("ba.loadL2"), t("ba.loadL3")]}>
         <div className="grid grid-cols-2 gap-2">

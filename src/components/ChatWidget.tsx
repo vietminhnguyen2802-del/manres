@@ -57,7 +57,11 @@ export function ChatWidget() {
     const tmp = "tmp" + Date.now();
     seq.current++; // drop any history load still in flight
     setText(""); setMsgs((x) => [...x.filter((y) => !y.failed), { id: tmp, role: "user", content: m }]); setTyping(true);
+    const t0 = Date.now();
     const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: m, lang }) }).catch(() => null);
+    // Keep a calm minimum 420ms reasoning beat so the 3-dot wave feels natural rather than jarring instant pop.
+    const elapsed = Date.now() - t0;
+    if (elapsed < 420) await new Promise((res) => setTimeout(res, 420 - elapsed));
     setTyping(false);
     if (!r?.ok) { setMsgs((x) => x.map((y) => (y.id === tmp ? { ...y, failed: true } : y))); return; }
     await load(true);
@@ -67,13 +71,13 @@ export function ChatWidget() {
     const f = (e: Event) => { setOpen(true); const m = (e as CustomEvent).detail?.message; if (m) setTimeout(() => sendRef.current(m), 150); };
     window.addEventListener("open-chat", f); return () => window.removeEventListener("open-chat", f);
   }, []);
-  if (path.startsWith("/staff") || path.startsWith("/admin")) return null;
+  if (path.startsWith("/staff") || path.startsWith("/admin") || path.startsWith("/super-admin")) return null;
 
   async function resolve(id: string, confirm: boolean) {
     const r = await fetch("/api/chat/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ actionId: id, confirm }) });
     const j = await r.json();
     if (!r.ok) { toast(j.error === "duplicate_active_request" ? t("reqActive") : j.error, "err"); await load(); return; }
-    if (confirm && j.type === "add_to_cart") { for (const i of j.items) add(i.productId, i.quantity); toast(t("added")); }
+    if (confirm && j.type === "add_to_cart") { for (const i of j.items) add(i.productId, i.quantity, undefined, true); toast(t("added")); }
     if (confirm && j.type === "service_request") toast(`${t("req." + j.request.request_type)} · ${j.request.id}`);
     await load();
   }
@@ -91,31 +95,38 @@ export function ChatWidget() {
       </button>
       {open && (
         <div data-testid="chat-window" role="dialog" aria-label="Mia"
-          className="fixed inset-0 z-[80] flex flex-col overflow-hidden bg-surface animate-rise lg:inset-auto lg:bottom-28 lg:right-6 lg:h-[min(720px,calc(100vh-9rem))] lg:w-[440px] lg:rounded-[28px] lg:border lg:border-line lg:shadow-2xl">
-          <div className="safe-t flex items-center gap-3 border-b border-line bg-gradient-to-r from-[#3a1a0c] to-surface px-4 pb-3">
-            <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-secondary to-primary-strong"><Sparkles size={20} /><span className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-success ring-2 ring-surface" /></span>
-            <div className="min-w-0 flex-1 leading-tight"><b className="block">Mia · {t("mia.title")}</b>
-              <span className="block truncate text-[11px] text-muted" data-testid="chat-provider">{provider === "demo" ? t("mia.demoLabel") : `Claude · ${t("mia.online")}`}{table ? ` · ${t("table")} ${table.number}` : ""}</span></div>
-            <button aria-label={t("mia.clear")} title={t("mia.clear")} data-testid="chat-clear" onClick={clear} className="icon-btn !h-10 !w-10"><Trash2 size={17} /></button>
-            <button aria-label={t("close")} onClick={() => setOpen(false)} className="icon-btn !h-10 !w-10"><X size={19} /></button>
+          className="fixed inset-0 z-[80] flex flex-col overflow-hidden bg-surface animate-rise lg:inset-auto lg:bottom-28 lg:right-6 lg:h-[min(740px,calc(100vh-8.5rem))] lg:w-[460px] lg:rounded-3xl lg:border lg:border-white/10 lg:shadow-2xl">
+          <div className="safe-t flex items-center gap-3 border-b border-line bg-[#261914] px-4 pb-3">
+            <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-secondary to-primary-strong"><Sparkles size={19} /><span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-success ring-2 ring-surface" /></span>
+            <div className="min-w-0 flex-1 leading-tight"><b className="block text-[15px]">Mia · {t("mia.title")}</b>
+              <span className="block truncate text-xs text-muted" data-testid="chat-provider">{provider === "gemini" ? `Gemini · ${t("mia.online")}` : provider === "claude" ? `Claude · ${t("mia.online")}` : "Trợ lý AI tư vấn thực đơn"}{table ? ` · ${t("table")} ${table.number}` : ""}</span></div>
+            <button aria-label={t("mia.clear")} title={t("mia.clear")} data-testid="chat-clear" onClick={clear} className="icon-btn !h-9 !w-9"><Trash2 size={16} /></button>
+            <button aria-label={t("close")} onClick={() => setOpen(false)} className="icon-btn !h-9 !w-9"><X size={18} /></button>
           </div>
-          <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 text-sm" role="log" aria-live="polite" aria-relevant="additions">
+          <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 text-[14.5px] leading-relaxed" role="log" aria-live="polite" aria-relevant="additions">
             <Bubble role="assistant">{t("mia.hello")}</Bubble>
             {!msgs.length && <div className="grid grid-cols-2 gap-2 pt-1">{QUICK.map(([vi, en]) => <button key={vi} onClick={() => send(lang === "vi" ? vi : en)} className="rounded-2xl bg-white/[.05] p-3 text-left text-[13px] font-medium leading-snug ring-1 ring-inset ring-white/10 transition hover:bg-white/10 hover:ring-secondary/40">{lang === "vi" ? vi : en}</button>)}</div>}
             {msgs.map((m, idx) => (
-              <div key={m.id} className="scroll-mt-3 space-y-2" ref={idx === msgs.length - 1 ? lastRef : undefined}>
+              <div key={m.id} className={`scroll-mt-3 space-y-2.5 ${m.id === animId ? "animate-msg-in" : ""}`} ref={idx === msgs.length - 1 ? lastRef : undefined}>
                 <Bubble role={m.role}>
-                  {m.id === animId ? <TypeText text={m.content} onDone={() => setAnimId(null)} /> : <Lines text={m.content} />}
+                  <Lines text={m.content} />
                 </Bubble>
                 {m.failed && (
                   <div className="ml-auto flex w-fit items-center gap-2 text-xs text-red-300" role="alert" data-testid="chat-failed">
                     {t("mia.failed")}<button className="inline-flex items-center gap-1 font-semibold text-secondary hover:underline" onClick={() => send(m.content)} data-testid="chat-retry"><RotateCcw size={13} />{t("mia.retry")}</button>
                   </div>
                 )}
-                {m.role === "assistant" && m.meta && m.id !== animId && <Extras meta={m.meta} status={status} resolve={resolve} L={L} lang={lang} t={t} add={add} toast={toast} openProduct={openProduct} />}
+                {m.role === "assistant" && m.meta && <Extras meta={m.meta} status={status} resolve={resolve} L={L} lang={lang} t={t} add={add} toast={toast} openProduct={openProduct} />}
               </div>
             ))}
-            {typing && <div className="flex w-fit gap-1.5 rounded-2xl rounded-bl-md bg-white/[.06] px-4 py-3" data-testid="typing" aria-label="Mia…">{[0, 1, 2].map((i) => <span key={i} className="h-2 w-2 animate-bounce rounded-full bg-neutral-400" style={{ animationDelay: `${i * 120}ms` }} />)}</div>}
+            {typing && (
+              <div className="flex w-fit items-center gap-2.5 rounded-2xl rounded-bl-md bg-white/[.06] px-4 py-3 animate-msg-in" data-testid="typing" aria-label="Mia…">
+                <div className="flex items-center gap-1.5">
+                  {[0, 1, 2].map((i) => <span key={i} className="typing-dot" style={{ animationDelay: `${i * 180}ms` }} />)}
+                </div>
+                <span className="text-xs text-neutral-300">{lang === "vi" ? "Mia đang suy luận…" : "Mia is thinking…"}</span>
+              </div>
+            )}
             <div ref={end} />
           </div>
           {msgs.length > 0 && <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-2" data-testid="quick-replies">{quick.map((q) => <button key={q} disabled={typing} onClick={() => send(q)} className="pill-off !min-h-[34px] shrink-0 !px-3 !text-xs">{q}</button>)}</div>}
@@ -131,19 +142,6 @@ export function ChatWidget() {
 
 function Lines({ text }: { text: string }) {
   return <>{text.split("\n").map((l, i) => <div key={i} className="min-h-[1em]">{bold(l)}</div>)}</>;
-}
-
-// Reveals the newest reply progressively (instant when the user prefers reduced motion).
-function TypeText({ text, onDone }: { text: string; onDone: () => void }) {
-  const [n, setN] = useState(0);
-  const done = useRef(onDone); done.current = onDone;
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setN(text.length); done.current(); return; }
-    let i = 0; const step = Math.max(2, Math.ceil(text.length / 70));
-    const id = setInterval(() => { i = Math.min(text.length, i + step); setN(i); if (i >= text.length) { clearInterval(id); done.current(); } }, 16);
-    return () => clearInterval(id);
-  }, [text]);
-  return <Lines text={text.slice(0, n)} />;
 }
 
 function Bubble({ role, children }: { role: string; children: React.ReactNode }) {
@@ -212,7 +210,7 @@ function Plans({ plan, lang, t, add, toast, openProduct }: any) {
             <div className="text-[13px] font-medium">{t("mia.addPlanQ").replace("{n}", String(count))} <span className="tabular-nums text-secondary">{fmt(pl.total)}</span></div>
             <div className="mt-2.5 grid grid-cols-2 gap-2">
               <button className="btn-ghost btn-sm" onClick={() => setAsking(false)}>{t("cancel")}</button>
-              <button className="btn-primary btn-sm" data-testid="add-plan-yes" onClick={() => { for (const i of pl.items) add(i.productId, i.quantity); toast(t("added")); setAsking(false); }}><Check size={14} />{t("confirm")}</button>
+              <button className="btn-primary btn-sm" data-testid="add-plan-yes" onClick={() => { for (const i of pl.items) add(i.productId, i.quantity, undefined, true); toast(t("added")); setAsking(false); }}><Check size={14} />{t("confirm")}</button>
             </div>
           </div>
         )}
@@ -222,8 +220,22 @@ function Plans({ plan, lang, t, add, toast, openProduct }: any) {
 }
 
 function Extras({ meta, status, resolve, L, lang, t, add, toast, openProduct }: any) {
+  const [showReason, setShowReason] = useState(false);
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2.5 animate-msg-in">
+      {meta.reasoning?.steps?.length > 0 && (
+        <div className="text-[11px]">
+          <button type="button" onClick={() => setShowReason(!showReason)} className="inline-flex items-center gap-1.5 rounded-full bg-white/[.05] px-2.5 py-1 text-neutral-400 transition hover:bg-white/10 hover:text-neutral-200">
+            <Sparkles size={11} className="text-secondary" />
+            {showReason ? "Ẩn quá trình suy luận" : "Xem suy luận & kiểm chứng giá"}
+          </button>
+          {showReason && (
+            <ul className="mt-1.5 space-y-1 rounded-xl bg-black/30 p-2.5 text-neutral-300 ring-1 ring-inset ring-white/10">
+              {meta.reasoning.steps.map((s: string, i: number) => <li key={i}>• {s}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
       {meta.budget && !meta.plan && <Budget budget={meta.budget.budget} total={meta.budget.total} t={t} />}
       {meta.plan?.plans?.length > 0 && <Plans plan={meta.plan} lang={lang} t={t} add={add} toast={toast} openProduct={openProduct} />}
       {meta.cards?.length > 0 && (
@@ -237,7 +249,7 @@ function Extras({ meta, status, resolve, L, lang, t, add, toast, openProduct }: 
               <div className="space-y-1.5 p-2.5 text-xs">
                 <button type="button" onClick={() => openProduct(p.id)} className="line-clamp-1 cursor-pointer text-left text-[13px] font-bold hover:text-secondary" tabIndex={-1}>{L(p)}</button>
                 <div className="tabular-nums text-secondary">{fmt(p.price)}</div>
-                <button className="flex h-8 w-full items-center justify-center gap-1 rounded-full bg-primary-strong text-xs font-semibold disabled:bg-white/10 disabled:text-muted" disabled={!p.is_available} onClick={() => { add(p.id, 1); toast(t("added")); }}><Plus size={13} />{p.is_available ? t("addShort") : t("unavailable")}</button>
+                <button className="flex h-8 w-full items-center justify-center gap-1 rounded-full bg-primary-strong text-xs font-semibold disabled:bg-white/10 disabled:text-muted" disabled={!p.is_available} onClick={() => { add(p.id, 1, undefined, true); toast(t("added")); }}><Plus size={13} />{p.is_available ? (p.is_ai_upsell ? "Thêm nhanh (AI)" : t("addShort")) : t("unavailable")}</button>
               </div>
             </div>
           ))}

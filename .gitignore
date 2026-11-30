@@ -4,6 +4,10 @@ node_modules
 public/uploads/*
 !public/uploads/.gitkeep
 .env
+.env.*
+!.env.example
+*.db
+*.sqlite
 *.pyc
 __pycache__
 .venv

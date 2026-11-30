@@ -44,8 +44,25 @@ export function Stepper({ value, onChange, min = 0, max = 99, size = "md", label
   );
 }
 
-// Bottom sheet on mobile, centred dialog on larger screens. Closes on backdrop click and Escape.
+// Bottom sheet on mobile, centred dialog on larger screens. Smooth enter + exit transitions.
 export function Sheet({ open, onClose, children, label, wide = false, testid }: { open: boolean; onClose: () => void; children: React.ReactNode; label: string; wide?: boolean; testid?: string }) {
+  const [rendered, setRendered] = useState(open);
+  const [closing, setClosing] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      setClosing(false);
+    } else if (rendered) {
+      setClosing(true);
+      const id = setTimeout(() => {
+        setRendered(false);
+        setClosing(false);
+      }, 170);
+      return () => clearTimeout(id);
+    }
+  }, [open, rendered]);
+
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -53,12 +70,20 @@ export function Sheet({ open, onClose, children, label, wide = false, testid }: 
     window.addEventListener("keydown", k);
     return () => { window.removeEventListener("keydown", k); document.body.style.overflow = prev; };
   }, [open, onClose]);
-  if (!open || typeof document === "undefined") return null;
+
+  if (!rendered || typeof document === "undefined") return null;
   // Portal to <body> so parent spacing utilities (space-y-*) never offset the fixed overlay.
   return createPortal(
     <div className="fixed inset-0 z-[85] flex items-end justify-center sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label={label} data-testid={testid}>
-      <button aria-label="close" tabIndex={-1} className="absolute inset-0 animate-fade bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className={`relative max-h-[92svh] w-full overflow-y-auto rounded-t-[28px] border border-line bg-surface shadow-sheet animate-rise sm:rounded-[28px] ${wide ? "sm:max-w-3xl" : "sm:max-w-md"}`}>
+      <button
+        aria-label="close"
+        tabIndex={-1}
+        className={`absolute inset-0 bg-black/70 backdrop-blur-sm ${closing ? "animate-backdrop-out" : "animate-backdrop-in"}`}
+        onClick={onClose}
+      />
+      <div
+        className={`relative max-h-[92svh] w-full overflow-y-auto rounded-t-[28px] border border-line bg-surface shadow-sheet will-change-transform sm:rounded-[28px] ${wide ? "sm:max-w-3xl" : "sm:max-w-md"} ${closing ? "animate-sheet-out" : "animate-sheet-in"}`}
+      >
         <div className="sticky top-0 z-10 flex justify-center pt-2 sm:hidden"><span className="h-1.5 w-10 rounded-full bg-white/25" /></div>
         {children}
       </div>

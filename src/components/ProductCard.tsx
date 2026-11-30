@@ -28,23 +28,23 @@ export function ProductCard({ p, variant = "auto", priority = false }: { p: any;
           <span className="mb-1 flex gap-1 sm:hidden">{p.is_best_seller ? <span className="chip bg-secondary/15 px-2 text-[10px] text-secondary"><Star size={10} fill="currentColor" />{t("best")}</span> : <span className="chip bg-primary/15 px-2 text-[10px] text-orange-300"><ChefHat size={10} />{t("rec")}</span>}</span>
         )}
         <button type="button" onClick={open} className="text-left">
-          <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug transition group-hover:text-secondary sm:text-base">{L(p)}</h3>
+          <h3 className="line-clamp-2 text-base font-semibold leading-snug transition group-hover:text-secondary">{L(p)}</h3>
         </button>
-        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted sm:text-[13px]">{L(p, "description")}</p>
-        <div className="mt-2 flex min-h-[18px] items-center gap-2 text-xs">
+        <p className="mt-1.5 line-clamp-2 text-[13.5px] leading-relaxed text-neutral-400">{L(p, "description")}</p>
+        <div className="mt-2.5 flex min-h-[18px] items-center gap-2 text-xs">
           <SpiceMeter level={p.spicy_level} label={t("detail.spice")} />
           {p.is_vegetarian && <span className="flex items-center gap-1 text-green-400"><Leaf size={12} />{t("veg")}</span>}
           {p.serves && <span className="text-muted">{p.serves} {t("home.serves")}</span>}
         </div>
-        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-          <span className="font-bold tabular-nums text-secondary">{fmt(p.price)}</span>
+        <div className="mt-auto flex items-center justify-between gap-2 pt-3.5">
+          <span className="text-base font-bold tabular-nums text-secondary">{fmt(p.price)}</span>
           {inCart > 0 && p.is_available ? (
             <Stepper size="sm" value={inCart} onChange={(v) => setQty(p.id, v)} label={L(p)} />
           ) : (
             <button data-testid="add-to-cart" disabled={!p.is_available} aria-label={`${t("add")}: ${L(p)}`}
               onClick={() => { add(p.id, 1); toast(`${t("added")}: ${L(p)}`); }}
-              className="inline-flex h-9 items-center gap-1 rounded-full bg-primary-strong pl-2.5 pr-3.5 text-sm font-semibold text-white shadow-glow transition hover:bg-primary-deep active:scale-95 disabled:bg-white/10 disabled:text-muted disabled:shadow-none">
-              <Plus size={16} />{t("addShort")}
+              className="inline-flex h-9 items-center gap-1 rounded-full bg-primary-strong pl-3 pr-3.5 text-[13px] font-semibold text-white transition hover:bg-primary-deep active:scale-95 disabled:bg-white/10 disabled:text-muted">
+              <Plus size={15} />{t("addShort")}
             </button>
           )}
         </div>

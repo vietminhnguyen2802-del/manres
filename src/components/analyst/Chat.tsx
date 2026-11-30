@@ -36,13 +36,18 @@ export function Chat({ msgs, setMsgs, onOpenProposal, filter }: { msgs: ChatMsg[
       <div ref={box} className="max-h-[60svh] min-h-[280px] space-y-4 overflow-y-auto p-4" aria-live="polite">
         {!msgs.length && <p className="text-sm text-muted">{t("ba.chatHint")}</p>}
         {msgs.map((m, i) => (
-          <div key={i} className={`flex gap-2.5 ${m.role === "user" ? "flex-row-reverse" : ""}`} data-testid={m.role === "user" ? "ba-chat-user" : "ba-chat-answer"}>
+          <div key={i} className={`flex gap-2.5 animate-msg-in ${m.role === "user" ? "flex-row-reverse" : ""}`} data-testid={m.role === "user" ? "ba-chat-user" : "ba-chat-answer"}>
             <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${m.role === "user" ? "bg-white/10" : "bg-primary-strong"}`}>{m.role === "user" ? <User size={15} /> : <Bot size={15} />}</span>
             <div className={`min-w-0 space-y-2 ${m.role === "user" ? "max-w-[85%]" : "flex-1"}`}>
-              <div className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-sm ${m.role === "user" ? "bg-white/10" : m.err ? "bg-danger/10 text-red-200" : "bg-surface-2"}`}>
+              <div className={`whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-[14.5px] leading-relaxed ${m.role === "user" ? "bg-white/10" : m.err ? "bg-danger/10 text-red-200" : "bg-surface-2"}`}>
                 {m.content}
                 {m.res && <span className={`ml-2 align-middle chip !py-0 text-[10px] ${m.res.provider === "claude" ? "bg-primary/20 text-orange-300" : "bg-white/10 text-muted"}`}>{m.res.provider === "claude" ? "Claude" : "Demo"}</span>}
               </div>
+              {!!(m.res?.data as any)?.reasoningSteps?.length && (
+                <ul className="space-y-0.5 rounded-xl bg-black/25 px-3 py-2 text-[11px] text-neutral-400">
+                  {((m.res?.data as any).reasoningSteps as string[]).map((st, idx) => <li key={idx}>✓ {st}</li>)}
+                </ul>
+              )}
               {!!m.res?.toolCalls?.length && <p className="flex flex-wrap items-center gap-1 text-[11px] text-muted"><Wrench size={11} />{t("ba.tools")}: {m.res.toolCalls.map((c) => <code key={c.name + JSON.stringify(c.args)} className="rounded bg-black/30 px-1">{c.name}</code>)}</p>}
               {m.res?.data?.tables?.map((tb, j) => <DataTable key={j} tb={tb} />)}
               {m.res?.data?.plans?.map((p, j) => <PlanCard key={j} p={p} i={j} />)}
@@ -51,7 +56,17 @@ export function Chat({ msgs, setMsgs, onOpenProposal, filter }: { msgs: ChatMsg[
             </div>
           </div>
         ))}
-        {busy && <div className="flex gap-2.5"><span className="grid h-8 w-8 place-items-center rounded-full bg-primary-strong"><Bot size={15} /></span><span className="skeleton h-10 w-40 rounded-2xl" /></div>}
+        {busy && (
+          <div className="flex items-center gap-2.5 animate-msg-in">
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-primary-strong"><Bot size={15} /></span>
+            <div className="flex items-center gap-2.5 rounded-2xl bg-surface-2 px-4 py-2.5">
+              <div className="flex items-center gap-1.5">
+                {[0, 1, 2].map((i) => <span key={i} className="typing-dot" style={{ animationDelay: `${i * 180}ms` }} />)}
+              </div>
+              <span className="text-xs text-neutral-300">AI CFO đang phân tích &amp; đối chiếu số liệu…</span>
+            </div>
+          </div>
+        )}
       </div>
       <div className="no-scrollbar flex gap-1.5 overflow-x-auto border-t border-line px-4 py-2.5" role="list" aria-label={t("ba.samples")}>
         {SAMPLES.map((s) => <button key={s} role="listitem" className="pill-off !min-h-[34px] !px-3 text-xs" disabled={busy} onClick={() => send(s)} data-testid="ba-chat-sample">{s}</button>)}

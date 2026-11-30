@@ -1,18 +1,35 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from "recharts";
-import { BarChart3, UtensilsCrossed, QrCode, BadgePercent, Users, LogOut, MonitorSmartphone, Wallet, ReceiptText, TrendingUp, Flame, Gauge, Plus, Search, Pencil, Trash2, X, Printer, Download, Lock, Unlock, KeyRound, BrainCircuit } from "lucide-react";
+import { BarChart3, UtensilsCrossed, QrCode, BadgePercent, Users, LogOut, MonitorSmartphone, Wallet, ReceiptText, TrendingUp, Flame, Gauge, Plus, Search, Pencil, Trash2, X, Lock, Unlock, KeyRound, BrainCircuit, SlidersHorizontal, PackageCheck, CalendarClock, CreditCard, Shield } from "lucide-react";
 import { useApp } from "@/components/Providers";
-import { OriginNotice } from "@/components/OriginNotice";
 import { LangToggle, Logo } from "@/components/Header";
 import { Img, Sheet } from "@/components/ui";
+import { SlidingTabs, useSlidingPill } from "@/components/Motion";
 import { fmt, fmtShort } from "@/lib/i18n";
 import { baReady } from "@/lib/ba";
 import { Analyst } from "@/components/analyst/Analyst";
+import { ProfitGauges, type ProfitEngineSummary } from "@/components/profit-engine/ProfitGauges";
+import { PnlSimulator } from "@/components/profit-engine/PnlSimulator";
+import { BomInventoryManager } from "@/components/profit-engine/BomInventoryManager";
+import { HrShiftsCrmManager } from "@/components/profit-engine/HrShiftsCrmManager";
+import { BillingSandboxPanel } from "@/components/profit-engine/OperationsSuite";
+import { TablesQrManager } from "@/components/admin/TablesQrManager";
 
-const TABS = [["Analytics", "ad.analytics", BarChart3], ["Analyst", "ad.analyst", BrainCircuit], ["Menu", "ad.menu", UtensilsCrossed], ["Tables", "ad.tables", QrCode], ["Promotions", "ad.promos", BadgePercent], ["Accounts", "ad.accounts", Users]] as const;
+const TABS = [
+  ["Analytics", "ad.analytics", BarChart3],
+  ["ProfitEngine", "ad.profitEngine", SlidersHorizontal],
+  ["Analyst", "ad.analyst", BrainCircuit],
+  ["Bom", "ad.bom", PackageCheck],
+  ["Ops", "ad.ops", CalendarClock],
+  ["Menu", "ad.menu", UtensilsCrossed],
+  ["Tables", "ad.tables", QrCode],
+  ["Promotions", "ad.promos", BadgePercent],
+  ["Accounts", "ad.accounts", Users],
+  ["Billing", "ad.billing", CreditCard],
+] as const;
 type Tab = (typeof TABS)[number][0];
 const COLORS = ["#E85D26", "#F5A623", "#22C55E", "#38BDF8", "#A78BFA", "#F472B6", "#FACC15", "#94A3B8"];
 const J = (method: string, body?: unknown) => ({ method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -20,39 +37,104 @@ const J = (method: string, body?: unknown) => ({ method, headers: { "Content-Typ
 export default function Admin() {
   const router = useRouter();
   const { t } = useApp();
-  const [tab, setTab] = useState<Tab>("Analytics"), [me, setMe] = useState<any>(null);
-  useEffect(() => { baReady.then(() => fetch("/api/auth/me")).then((r) => r.json()).then((j) => (j.user?.role === "admin" ? setMe(j.user) : router.push("/login"))); }, [router]);
+  const [tab, setTab] = useState<Tab>("Analytics"), [visited, setVisited] = useState<Set<Tab>>(() => new Set<Tab>(["Analytics"]));
+  const [, startTransition] = useTransition();
+  const [me, setMe] = useState<any>(null), [sub, setSub] = useState<any>(null);
+  const [pe, setPe] = useState<ProfitEngineSummary | null>(null);
+  const { containerRef: navRef, pillStyle: navPillStyle } = useSlidingPill(tab);
+  const loadPe = useCallback(() => {
+    fetch("/api/admin/ba/overview?range=30d&data=real")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (j?.profitEngine) setPe(j.profitEngine); })
+      .catch(() => {});
+  }, []);
+  const refreshMe = useCallback(() => {
+    return fetch("/api/auth/me")
+      .then((r) => r.json())
+      .then((j) => {
+        const r = j.user?.role;
+        if (r === "admin" || r === "tenant_admin" || r === "super_admin") { setMe(j.user); setSub(j.subscription ?? null); loadPe(); }
+        else router.push("/login");
+      });
+  }, [router, loadPe]);
   useEffect(() => {
-    const sync = () => { const h = location.hash.slice(1) as Tab; if (TABS.some(([k]) => k === h)) setTab(h); };
+    baReady.then(() => refreshMe());
+  }, [refreshMe]);
+  const go = useCallback((k: Tab) => {
+    startTransition(() => {
+      setTab(k);
+      setVisited((prev) => (prev.has(k) ? prev : new Set(prev).add(k)));
+    });
+    history.replaceState(null, "", `#${k}`);
+  }, []);
+  useEffect(() => {
+    const sync = () => {
+      const h = location.hash.slice(1) as Tab;
+      if (TABS.some(([k]) => k === h)) {
+        setTab(h);
+        setVisited((prev) => (prev.has(h) ? prev : new Set(prev).add(h)));
+      }
+    };
     sync(); window.addEventListener("hashchange", sync); return () => window.removeEventListener("hashchange", sync);
   }, []);
   if (!me) return <div className="grid h-[60vh] place-items-center text-muted">{t("loading")}</div>;
-  const go = (k: Tab) => { setTab(k); history.replaceState(null, "", `#${k}`); };
-  // Analyst is admin-only; the server enforces ADMIN_ONLY on /api/admin/ba/* as well.
-  const tabs = TABS.filter(([k]) => k !== "Analyst" || me.role === "admin");
+  const tabs = TABS;
+  const pnlLockedReason =
+    sub?.status === "expired" || sub?.status === "cancelled"
+      ? "Gói thuê bao đã hết hạn hoặc bị thu hồi — AI Stress-Test đang bị khóa."
+      : sub?.plan_code === "starter"
+        ? "Gói Cơ Bản (Starter) chưa bao gồm AI Stress-Test P&L. Nâng cấp lên Growth hoặc Chain Pro để mở khóa."
+        : null;
   return (
-    <div className="grid gap-5 lg:grid-cols-[240px_1fr] [&>*]:min-w-0">
+    <div className="grid gap-5 lg:grid-cols-[256px_1fr] [&>*]:min-w-0">
       <aside className="rounded-3xl border border-line bg-surface p-3 lg:sticky lg:top-4 lg:flex lg:h-[calc(100svh-2rem)] lg:flex-col">
         <div className="flex items-center gap-3 px-2 pb-3 pt-1"><Logo compact /><div className="leading-tight"><b className="block">{t("ad.title")}</b><span className="text-xs text-muted">{me.name}</span></div></div>
-        <nav className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1 lg:mx-0 lg:flex-col lg:px-0" aria-label={t("ad.title")}>
+        <div ref={navRef} className="no-scrollbar relative -mx-1 flex gap-1 overflow-x-auto px-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0" role="navigation" aria-label={t("ad.title")}>
+          <span
+            aria-hidden
+            style={navPillStyle}
+            className="pointer-events-none absolute left-0 top-0 rounded-2xl bg-primary-strong shadow-glow will-change-transform"
+          />
           {tabs.map(([k, label, I]) => (
-            <button key={k} data-testid={`tab-${k}`} aria-current={tab === k ? "page" : undefined} onClick={() => go(k)}
-              className={`flex min-h-[44px] shrink-0 items-center gap-3 rounded-2xl px-3.5 text-sm font-medium transition ${tab === k ? "bg-primary-strong text-white shadow-glow" : "text-neutral-300 hover:bg-white/[.06]"}`}>
-              <I size={18} />{t(label)}
+            <button key={k} data-tab-key={k} data-testid={`tab-${k}`} aria-current={tab === k ? "page" : undefined} onClick={() => go(k)}
+              className={`relative z-10 flex min-h-[44px] shrink-0 items-center gap-3 whitespace-nowrap rounded-2xl px-3.5 text-left text-sm font-medium transition-colors duration-150 active:scale-[.98] ${tab === k ? "text-white" : "text-neutral-300 hover:bg-white/[.05] hover:text-white"}`}>
+              <I size={18} className="shrink-0" /><span className="truncate">{t(label)}</span>
             </button>
           ))}
-        </nav>
+        </div>
         <div className="mt-3 hidden space-y-1 border-t border-line pt-3 lg:mt-auto lg:block">
-          <Link href="/staff" className="flex min-h-[44px] items-center gap-3 rounded-2xl px-3.5 text-sm text-neutral-300 hover:bg-white/[.06]"><MonitorSmartphone size={18} />{t("ad.staffView")}</Link>
+          {me.role === "super_admin" && <Link href="/super-admin" className="flex min-h-[44px] items-center gap-3 rounded-2xl px-3.5 text-sm font-semibold text-violet-300 transition-colors hover:bg-violet-500/10"><Shield size={18} />{t("ad.superAdmin")}</Link>}
+          <Link href="/staff" className="flex min-h-[44px] items-center gap-3 rounded-2xl px-3.5 text-sm text-neutral-300 transition-colors hover:bg-white/[.06]"><MonitorSmartphone size={18} />{t("ad.staffView")}</Link>
           <div className="flex items-center justify-between px-1.5 pt-1"><LangToggle /><button className="icon-btn" aria-label={t("logout")} title={t("logout")} onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); router.push("/login"); }}><LogOut size={17} /></button></div>
         </div>
       </aside>
       <section className="min-w-0">
         <div className="mb-5 flex items-center justify-between gap-3">
-          {tab === "Analyst" ? <h1 className="h-display text-xl leading-tight sm:text-2xl xl:text-3xl" data-testid="ba-title">{t("ba.title")}</h1> : <h1 className="h-display text-3xl sm:text-4xl">{t(TABS.find(([k]) => k === tab)![1])}</h1>}
+          {tab === "Analyst" ? <h1 className="h-display text-xl leading-tight sm:text-2xl" data-testid="ba-title">{t("ba.title")}</h1> : <h1 className="h-display text-2xl sm:text-3xl">{t(TABS.find(([k]) => k === tab)![1])}</h1>}
           <div className="flex items-center gap-2 lg:hidden"><LangToggle /><Link href="/staff" className="icon-btn" aria-label={t("ad.staffView")}><MonitorSmartphone size={18} /></Link><button className="icon-btn" aria-label={t("logout")} onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); router.push("/login"); }}><LogOut size={17} /></button></div>
         </div>
-        {tab === "Analytics" && <Analytics />}{tab === "Menu" && <MenuAdmin />}{tab === "Tables" && <TablesAdmin />}{tab === "Promotions" && <PromoAdmin />}{tab === "Accounts" && <Accounts me={me} />}{tab === "Analyst" && me.role === "admin" && <Analyst onGoMenu={() => go("Menu")} />}
+        {sub?.status === "expiring_soon" && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warn/50 bg-warn/15 px-4 py-3 text-xs font-semibold text-amber-100 sm:text-sm" data-testid="sub-expiring-banner">
+            <span>⚠️ Gói thuê bao <b>{sub.plan_name}</b> sắp hết hạn (còn ~1 ngày) — Gia hạn sớm để không gián đoạn AI.</span>
+            <button type="button" onClick={() => go("Billing")} className="btn-primary btn-sm">Gia hạn ngay (Demo)</button>
+          </div>
+        )}
+        {(sub?.status === "expired" || sub?.status === "cancelled") && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger/50 bg-danger/15 px-4 py-3 text-xs font-semibold text-red-100 sm:text-sm" data-testid="sub-locked-banner">
+            <span>🔒 Gói thuê bao <b>{sub.plan_name}</b> đã {sub.status === "cancelled" ? "bị thu hồi/hủy" : "hết hạn"} — Hệ thống đã tự động khóa các công cụ AI nâng cao (chế độ chỉ xem).</span>
+            <button type="button" onClick={() => go("Billing")} className="btn-primary btn-sm">Kích hoạt lại gói (Demo)</button>
+          </div>
+        )}
+        {visited.has("Analytics") && <div hidden={tab !== "Analytics"} className="animate-panel-in space-y-5"><ProfitGauges data={pe} /><Analytics /></div>}
+        {visited.has("ProfitEngine") && <div hidden={tab !== "ProfitEngine"} className="animate-panel-in space-y-5"><ProfitGauges data={pe} /><PnlSimulator onSaved={loadPe} lockedReason={pnlLockedReason} onUpgrade={() => go("Billing")} /></div>}
+        {visited.has("Bom") && <div hidden={tab !== "Bom"} className="animate-panel-in"><BomInventoryManager onChanged={loadPe} /></div>}
+        {visited.has("Ops") && <div hidden={tab !== "Ops"} className="animate-panel-in"><HrShiftsCrmManager /></div>}
+        {visited.has("Billing") && <div hidden={tab !== "Billing"} className="animate-panel-in"><BillingSandboxPanel onChanged={refreshMe} /></div>}
+        {visited.has("Menu") && <div hidden={tab !== "Menu"} className="animate-panel-in"><MenuAdmin /></div>}
+        {visited.has("Tables") && <div hidden={tab !== "Tables"} className="animate-panel-in"><TablesQrManager /></div>}
+        {visited.has("Promotions") && <div hidden={tab !== "Promotions"} className="animate-panel-in"><PromoAdmin /></div>}
+        {visited.has("Accounts") && <div hidden={tab !== "Accounts"} className="animate-panel-in"><Accounts me={me} /></div>}
+        {visited.has("Analyst") && <div hidden={tab !== "Analyst"} className="animate-panel-in"><Analyst onGoMenu={() => go("Menu")} /></div>}
       </section>
     </div>
   );
@@ -60,28 +142,46 @@ export default function Admin() {
 
 function Analytics() {
   const { t } = useApp();
-  const [days, setDays] = useState(7), [d, setD] = useState<any>(null);
-  useEffect(() => { fetch(`/api/admin/analytics?days=${days}`).then((r) => r.json()).then(setD); }, [days]);
+  const [days, setDays] = useState<"1" | "7" | "30">("7"), [d, setD] = useState<any>(null), [fetching, setFetching] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setFetching(true);
+    fetch(`/api/admin/analytics?days=${days}`)
+      .then((r) => r.json())
+      .then((j) => { if (live) { setD(j); setFetching(false); } })
+      .catch(() => { if (live) setFetching(false); });
+    return () => { live = false; };
+  }, [days]);
   const tip = { contentStyle: { background: "#1f1f1f", border: "1px solid rgba(255,255,255,.1)", borderRadius: 14, color: "#fff", fontSize: 12 }, labelStyle: { color: "#A3A3A3" }, cursor: { fill: "rgba(255,255,255,.04)" }, formatter: (v: any) => (typeof v === "number" && v > 5000 ? fmt(v) : v) };
   const ax = { stroke: "#737373", fontSize: 11, tickLine: false, axisLine: false };
   const Box = ({ title, children, wide }: any) => <div className={`card p-5 ${wide ? "xl:col-span-2" : ""}`}><h3 className="mb-4 text-sm font-semibold text-neutral-200">{title}</h3><div className="h-64">{children}</div></div>;
   return (
     <div className="space-y-5" data-testid="analytics">
-      <div className="inline-flex gap-1 rounded-full bg-black/30 p-1 ring-1 ring-inset ring-white/10">{[1, 7, 30].map((n) => <button key={n} onClick={() => setDays(n)} aria-pressed={days === n} className={`min-h-[36px] rounded-full px-4 text-sm font-semibold transition ${days === n ? "bg-white text-neutral-900" : "text-muted hover:text-white"}`}>{n}d</button>)}</div>
-      {!d ? <div className="grid gap-3 sm:grid-cols-5">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="skeleton h-24 rounded-3xl" />)}</div> : <>
+      <SlidingTabs
+        variant="light"
+        value={days}
+        onChange={setDays}
+        ariaLabel="Khoảng thời gian"
+        items={[
+          { key: "1", label: "1d" },
+          { key: "7", label: "7d" },
+          { key: "30", label: "30d" },
+        ]}
+      />
+      {!d ? <div className="grid gap-3 sm:grid-cols-5">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="skeleton h-24 rounded-3xl" />)}</div> : <div className={`space-y-5 transition-opacity duration-200 ${fetching ? "opacity-65" : "opacity-100"}`}>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-          {([[Wallet, t("ad.revenue"), fmt(d.kpi.revenue), "from-primary/25"], [ReceiptText, t("ad.orders"), d.kpi.orders, "from-secondary/20"], [TrendingUp, t("ad.aov"), fmt(d.kpi.avg_order_value), "from-success/20"], [Flame, t("ad.grill"), d.grill.reduce((s: number, x: any) => s + x.requests, 0), "from-danger/20"], [Gauge, t("ad.resp"), `${d.response.avg_response_seconds}s`, "from-sky-500/20"]] as const).map(([I, k, v, g]) => (
-            <div key={k} className={`card bg-gradient-to-br ${g} to-transparent p-4`}><span className="mb-3 grid h-9 w-9 place-items-center rounded-xl bg-black/30"><I size={17} /></span><div className="text-xs text-muted">{k}</div><div className="mt-0.5 truncate text-xl font-bold tabular-nums">{v}</div></div>
+          {([[Wallet, t("ad.revenue"), fmt(d.kpi.revenue), "text-primary"], [ReceiptText, t("ad.orders"), d.kpi.orders, "text-secondary"], [TrendingUp, t("ad.aov"), fmt(d.kpi.avg_order_value), "text-success"], [Flame, t("ad.grill"), d.grill.reduce((s: number, x: any) => s + x.requests, 0), "text-orange-400"], [Gauge, t("ad.resp"), `${d.response.avg_response_seconds}s`, "text-sky-400"]] as const).map(([I, k, v, c]) => (
+            <div key={k} className="card p-4"><span className={`mb-2.5 grid h-8 w-8 place-items-center rounded-xl bg-white/[.05] ${c}`}><I size={16} /></span><div className="text-xs text-muted">{k}</div><div className="mt-1 truncate text-xl font-bold tabular-nums">{v}</div></div>
           ))}
         </div>
         <div className="grid gap-4 xl:grid-cols-2 [&>*]:min-w-0">
-          <Box title={t("ad.revDay")} wide><ResponsiveContainer><AreaChart data={d.daily}><defs><linearGradient id="rev" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#E85D26" stopOpacity={0.5} /><stop offset="100%" stopColor="#E85D26" stopOpacity={0} /></linearGradient></defs><CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} /><XAxis dataKey="day" {...ax} /><YAxis {...ax} tickFormatter={fmtShort} width={44} /><Tooltip {...tip} /><Area type="monotone" dataKey="revenue" stroke="#E85D26" strokeWidth={2.5} fill="url(#rev)" /></AreaChart></ResponsiveContainer></Box>
-          <Box title={t("ad.bestProd")}><ResponsiveContainer><BarChart data={d.best} layout="vertical" margin={{ left: 8 }}><CartesianGrid stroke="rgba(255,255,255,.06)" horizontal={false} /><XAxis type="number" {...ax} /><YAxis type="category" dataKey="name" width={120} {...ax} /><Tooltip {...tip} /><Bar dataKey="qty" fill="#F5A623" radius={[0, 8, 8, 0]} barSize={14} /></BarChart></ResponsiveContainer></Box>
-          <Box title={t("ad.byCat")}><ResponsiveContainer><PieChart><Pie data={d.byCat} dataKey="revenue" nameKey="category" innerRadius={58} outerRadius={92} paddingAngle={2} stroke="none">{d.byCat.map((_: any, i: number) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip {...tip} /><Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, color: "#A3A3A3" }} /></PieChart></ResponsiveContainer></Box>
-          <Box title={t("ad.peak")}><ResponsiveContainer><BarChart data={d.hours}><CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} /><XAxis dataKey="hour" {...ax} /><YAxis {...ax} allowDecimals={false} width={28} /><Tooltip {...tip} /><Bar dataKey="orders" fill="#22C55E" radius={[8, 8, 0, 0]} barSize={18} /></BarChart></ResponsiveContainer></Box>
-          <Box title={t("ad.grillDay")}><ResponsiveContainer><LineChart data={d.grill}><CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} /><XAxis dataKey="day" {...ax} /><YAxis {...ax} allowDecimals={false} width={28} /><Tooltip {...tip} /><Line type="monotone" dataKey="requests" stroke="#EF4444" strokeWidth={2.5} dot={{ r: 3, fill: "#EF4444" }} /></LineChart></ResponsiveContainer></Box>
+          <Box title={t("ad.revDay")} wide><ResponsiveContainer><AreaChart data={d.daily}><defs><linearGradient id="rev" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#E85D26" stopOpacity={0.5} /><stop offset="100%" stopColor="#E85D26" stopOpacity={0} /></linearGradient></defs><CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} /><XAxis dataKey="day" {...ax} /><YAxis {...ax} tickFormatter={fmtShort} width={44} /><Tooltip {...tip} /><Area type="monotone" dataKey="revenue" stroke="#E85D26" strokeWidth={2.5} fill="url(#rev)" isAnimationActive={false} /></AreaChart></ResponsiveContainer></Box>
+          <Box title={t("ad.bestProd")}><ResponsiveContainer><BarChart data={d.best} layout="vertical" margin={{ left: 8 }}><CartesianGrid stroke="rgba(255,255,255,.06)" horizontal={false} /><XAxis type="number" {...ax} /><YAxis type="category" dataKey="name" width={120} {...ax} /><Tooltip {...tip} /><Bar dataKey="qty" fill="#F5A623" radius={[0, 8, 8, 0]} barSize={14} isAnimationActive={false} /></BarChart></ResponsiveContainer></Box>
+          <Box title={t("ad.byCat")}><ResponsiveContainer><PieChart><Pie data={d.byCat} dataKey="revenue" nameKey="category" innerRadius={58} outerRadius={92} paddingAngle={2} stroke="none" isAnimationActive={false}>{d.byCat.map((_: any, i: number) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip {...tip} /><Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, color: "#A3A3A3" }} /></PieChart></ResponsiveContainer></Box>
+          <Box title={t("ad.peak")}><ResponsiveContainer><BarChart data={d.hours}><CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} /><XAxis dataKey="hour" {...ax} /><YAxis {...ax} allowDecimals={false} width={28} /><Tooltip {...tip} /><Bar dataKey="orders" fill="#22C55E" radius={[8, 8, 0, 0]} barSize={18} isAnimationActive={false} /></BarChart></ResponsiveContainer></Box>
+          <Box title={t("ad.grillDay")}><ResponsiveContainer><LineChart data={d.grill}><CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} /><XAxis dataKey="day" {...ax} /><YAxis {...ax} allowDecimals={false} width={28} /><Tooltip {...tip} /><Line type="monotone" dataKey="requests" stroke="#EF4444" strokeWidth={2.5} dot={{ r: 3, fill: "#EF4444" }} isAnimationActive={false} /></LineChart></ResponsiveContainer></Box>
         </div>
-      </>}
+      </div>}
     </div>
   );
 }
@@ -170,59 +270,6 @@ function MenuAdmin() {
 
 function Switch({ on, onChange, label, tid, busy = false }: { on: boolean; onChange: () => void; label: string; tid?: string; busy?: boolean }) {
   return <input type="checkbox" role="switch" className="switch disabled:cursor-wait disabled:opacity-50" checked={!!on} disabled={busy} aria-busy={busy} onChange={onChange} aria-label={label} title={label} data-testid={tid} />;
-}
-
-function TablesAdmin() {
-  const { t, toast } = useApp();
-  const [rows, setRows] = useState<any[]>([]), [num, setNum] = useState(""), [cap, setCap] = useState(4), [qr, setQr] = useState<any>(null), [msg, setMsg] = useState("");
-  const load = useCallback(async () => setRows((await fetch("/api/admin/tables").then((r) => r.json())).tables ?? []), []);
-  useEffect(() => { load(); }, [load]);
-  const add = async () => { const r = await fetch("/api/admin/tables", J("POST", { table_number: num, capacity: cap })); r.ok ? (setNum(""), setMsg(""), load()) : setMsg((await r.json()).error); };
-  const rename = async (x: any) => { const n = prompt(t("ad.tableNumber"), x.table_number); if (n) { const r = await fetch(`/api/admin/tables/${x.id}`, J("PUT", { table_number: n, capacity: x.capacity, status: x.status })); r.ok ? load() : setMsg((await r.json()).error); } };
-  const del = async (x: any) => { if (confirm(`${t("ad.confirmDelete")} ${x.table_number}?`)) { await fetch(`/api/admin/tables/${x.id}`, J("DELETE")); load(); } };
-  const showQr = async (x: any) => setQr(await fetch(`/api/admin/tables/${x.id}/qr`).then((r) => r.json()));
-  const rotate = async (x: any) => { if (!confirm(`${t("ad.rotatePin")} ${x.table_number}?`)) return; const r = await fetch(`/api/admin/tables/${x.id}/pin`, J("POST")); if (r.ok) { toast(t("ad.pinRotated")); load(); } };
-  const busy = rows.filter((x) => x.occupied).length;
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <input className="input !w-32" placeholder="T11" aria-label={t("ad.tableNumber")} value={num} onChange={(e) => setNum(e.target.value)} data-testid="table-number" />
-        <input className="input !w-24" type="number" min={1} aria-label={t("ad.seats")} value={cap} onChange={(e) => setCap(+e.target.value)} />
-        <button className="btn-primary" disabled={!num.trim()} onClick={add}><Plus size={17} />{t("ad.addTable")}</button>
-        <Link href="/admin/qr" className="btn-ghost ml-auto" data-testid="print-all-qr"><Printer size={17} />{t("ad.printAll")}</Link>
-        {msg && <span className="w-full text-sm text-red-300">{msg}</span>}
-      </div>
-      <div className="flex gap-4 text-sm text-muted"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-primary" />{t("ad.occupied")} {busy}</span><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-success" />{t("ad.free")} {rows.length - busy}</span></div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-        {rows.map((x) => (
-          <div key={x.id} className={`card space-y-3 border-2 p-4 ${x.occupied ? "border-primary/70 bg-primary/[.06]" : "border-success/30"}`}>
-            <div className="flex items-start justify-between"><b className="font-display text-2xl">{x.table_number}</b><span className={`chip ${x.occupied ? "bg-primary-strong text-white" : "bg-success/15 text-green-300"}`}>{x.occupied ? t("ad.occupied") : t("ad.free")}</span></div>
-            <div className="text-xs text-muted">{x.capacity} {t("ad.seats")} · {x.open_orders} {t("ad.openOrders")} · {x.open_requests} {t("ad.openReq")}</div>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl bg-black/25 px-3 py-1.5 text-xs"><span className="whitespace-nowrap text-muted">{t("ad.pinLabel")}</span><b className="font-mono tracking-widest text-neutral-100" data-testid="table-pin">{x.pin}</b>
-              <button className="ml-auto whitespace-nowrap text-secondary hover:underline" onClick={() => rotate(x)} data-testid="rotate-pin">{t("ad.rotatePin")}</button></div>
-            <div className="flex gap-1">
-              <button className="btn-ghost btn-sm flex-1" data-testid="qr-btn" onClick={() => showQr(x)}><QrCode size={14} />QR</button>
-              <button className="icon-btn !h-9 !w-9" aria-label={`${t("ad.edit")} ${x.table_number}`} onClick={() => rename(x)}><Pencil size={14} /></button>
-              <button className="icon-btn !h-9 !w-9 text-red-300" aria-label={`${t("ad.delete")} ${x.table_number}`} onClick={() => del(x)}><Trash2 size={14} /></button>
-            </div>
-          </div>
-        ))}
-      </div>
-      <Sheet open={!!qr} onClose={() => setQr(null)} label={`QR ${qr?.table ?? ""}`}>
-        {qr && (
-          <div className="space-y-4 p-6 text-center">
-            <h3 className="font-display text-3xl font-bold">{t("table")} {qr.table}</h3>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={qr.dataUrl} alt={`QR ${qr.table}`} data-testid="qr-img" className="mx-auto w-64 rounded-2xl bg-white p-3" />
-            <p className="text-sm">{t("ad.pinLabel")}: <b className="font-mono tracking-widest">{qr.pin}</b></p>
-            <p className="break-all text-xs text-muted">{qr.url}</p>
-            <OriginNotice origin={qr.origin} source={qr.originSource} warning={qr.originWarning} compact />
-            <div className="grid grid-cols-2 gap-2"><button className="btn-ghost" onClick={() => setQr(null)}>{t("close")}</button><a className="btn-primary" href={qr.dataUrl} download={`qr-${qr.table}.png`}><Download size={16} />{t("ad.download")}</a></div>
-          </div>
-        )}
-      </Sheet>
-    </div>
-  );
 }
 
 function PromoAdmin() {

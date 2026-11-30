@@ -1,7 +1,7 @@
 export type Lang = "vi" | "en";
 const D: Record<string, [string, string]> = {
   "nav.home": ["Trang chủ", "Home"], "nav.menu": ["Thực đơn", "Menu"], "nav.hotpot": ["Lẩu", "Hotpot"], "nav.bbq": ["Nướng", "BBQ"],
-  "nav.combo": ["Combo & Set", "Combo & Set"], "nav.promo": ["Khuyến mãi", "Promotions"], "nav.orders": ["Đơn của tôi", "My Orders"], "nav.contact": ["Liên hệ", "Contact"],
+  "nav.combo": ["Combo & Set", "Combo & Set"], "nav.promo": ["Khuyến mãi", "Promotions"], "nav.orders": ["Đơn của tôi", "My Orders"], "nav.pricing": ["Bảng giá SaaS", "SaaS Pricing"], "nav.contact": ["Liên hệ", "Contact"],
   "nav.table": ["Bàn của tôi", "My table"], "nav.services": ["Dịch vụ", "Services"], "nav.mia": ["Hỏi Mia", "Ask Mia"],
   "hero.eyebrow": ["Lẩu & Nướng Hàn Quốc", "Korean Hotpot & BBQ"],
   "hero.title": ["Lửa than, nồi lẩu sôi và một bữa tối thật trọn vị", "Charcoal fire, simmering broth and a dinner worth staying for"],
@@ -176,6 +176,11 @@ const D: Record<string, [string, string]> = {
   "ba.chatTitle": ["Chat với trợ lý phân tích", "Chat with the analyst"], "ba.chatHint": ["Hỏi bằng tiếng Việt về doanh thu, lợi nhuận, combo hoặc thực đơn. Trợ lý chỉ đọc số liệu và đưa đề xuất, không tự thay đổi gì.", "Ask about revenue, profit, combos or the menu. The assistant only reads data and suggests; it never changes anything."],
   "ba.chatPh": ["Nhập câu hỏi (tối đa 1000 ký tự)…", "Type a question (max 1000 chars)…"], "ba.send": ["Gửi", "Send"], "ba.samples": ["Câu hỏi mẫu", "Sample questions"], "ba.tools": ["Công cụ đã gọi", "Tools called"],
   "ba.chatErr": ["Không gửi được câu hỏi", "Could not send"], "ba.chatNoApply": ["Chat không tự áp dụng. Mở mục C để xem chi tiết và bấm Áp dụng nếu đồng ý.", "Chat never applies changes. Open section C to review and apply."],
+  "ad.profitEngine": ["AI Profit Engine", "AI Profit Engine"],
+  "ad.bom": ["Kho & BOM AI", "BOM & AI Stock"],
+  "ad.ops": ["Nhân sự, Ca & CRM", "HR, Shifts & CRM"],
+  "ad.billing": ["Gói SaaS & Sandbox", "SaaS & Sandbox"],
+  "ad.superAdmin": ["Super Admin SaaS", "Super Admin SaaS"],
 };
 export const tr = (key: string, lang: Lang) => (D[key] ? D[key][lang === "vi" ? 0 : 1] : key);
 export const fmt = (n: number) => new Intl.NumberFormat("vi-VN").format(n) + " ₫";

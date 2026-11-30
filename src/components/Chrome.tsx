@@ -69,7 +69,7 @@ export function CartBar() {
   const show = count > 0 && CART_BAR.some((p) => (p === "/" ? path === "/" : path.startsWith(p)));
   if (!show) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 px-3 lg:hidden">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-40 px-3 lg:hidden">
       <Link href="/cart" data-testid="cart-bar" className="pointer-events-auto mx-auto flex h-14 max-w-md animate-rise items-center gap-3 rounded-2xl bg-primary-strong pl-3 pr-4 font-semibold text-white shadow-glow ring-1 ring-white/10 transition hover:bg-primary-deep">
         <span className="grid h-9 min-w-9 place-items-center rounded-xl bg-black/25 px-2 text-sm tabular-nums">{count}</span>
         <span className="flex-1 text-sm">{t("cart.view")} · {count} {t("cart.items")}</span>
@@ -96,7 +96,7 @@ export function Footer() {
             <li className="flex gap-2"><Phone size={16} className="mt-0.5 shrink-0 text-primary" /><CallButton className="hover:text-white">{SITE.phone}</CallButton></li>
           </ul></div>
         <div><h2 className="mb-3 text-sm font-semibold">{t("footer.team")}</h2>
-          <ul className="space-y-2 text-sm text-muted"><li><Link className="hover:text-white" href="/staff">{t("footer.staff")}</Link></li><li><Link className="hover:text-white" href="/admin">{t("footer.admin")}</Link></li><li><Link className="hover:text-white" href="/contact">{t("nav.contact")}</Link></li></ul></div>
+          <ul className="space-y-2 text-sm text-muted"><li><Link className="hover:text-white" href="/pricing">{t("nav.pricing")}</Link></li><li><Link className="hover:text-white" href="/staff">{t("footer.staff")}</Link></li><li><Link className="hover:text-white" href="/admin">{t("footer.admin")}</Link></li><li><Link className="hover:text-white" href="/super-admin">Super Admin SaaS</Link></li><li><Link className="hover:text-white" href="/contact">{t("nav.contact")}</Link></li></ul></div>
       </div>
       <div className="container-x flex flex-wrap justify-between gap-2 border-t border-line py-5 text-xs text-neutral-400"><span>© {new Date().getFullYear()} Lửa Hồng Hotpot & BBQ</span><span className="flex gap-3"><Link className="underline-offset-4 hover:text-white hover:underline" href="/credits" data-testid="credits-link">{t("footer.credits")}</Link>{t("demo")}</span></div>
     </footer>

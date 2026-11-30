@@ -2,10 +2,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from "react";
 import { Lang, tr } from "@/lib/i18n";
 
-export interface CartLine { productId: number; quantity: number; note?: string }
+export interface CartLine { productId: number; quantity: number; note?: string; isAiUpsell?: boolean }
 interface Ctx {
   lang: Lang; setLang: (l: Lang) => void; t: (k: string) => string; L: (o: any, f?: string) => string;
-  cart: CartLine[]; add: (id: number, qty?: number, note?: string) => void; setQty: (id: number, q: number) => void; setNote: (id: number, n: string) => void; clear: () => void; count: number; qtyOf: (id: number) => number; bump: number;
+  cart: CartLine[]; add: (id: number, qty?: number, note?: string, isAiUpsell?: boolean) => void; setQty: (id: number, q: number) => void; setNote: (id: number, n: string) => void; clear: () => void; count: number; qtyOf: (id: number) => number; bump: number;
   table: { id: number; number: string } | null; refreshTable: () => Promise<void>; pinRequired: boolean;
   openTable: (body: { table: string; k?: string; pin?: string }) => Promise<{ ok: boolean; error?: string }>;
   picker: boolean; pickerScan: boolean; openPicker: (scan?: boolean) => void; closePicker: () => void;
@@ -66,12 +66,12 @@ export function Providers({ children }: { children: ReactNode }) {
     L: (o, f = "name") => (lang === "en" ? o?.[`${f}_en`] || o?.[f] : o?.[f]) ?? "",
     cart, count: cart.reduce((s, l) => s + l.quantity, 0), bump,
     qtyOf: (id) => cart.find((l) => l.productId === id)?.quantity ?? 0,
-    add: (id, qty = 1, note) => {
+    add: (id, qty = 1, note, isAiUpsell = false) => {
       setBump((b) => b + 1);
       setCart((c) => {
         const x = c.find((l) => l.productId === id);
-        if (!x) return [...c, { productId: id, quantity: Math.min(99, qty), ...(note ? { note } : {}) }];
-        return c.map((l) => (l === x ? { ...l, quantity: Math.min(99, l.quantity + qty), ...(note ? { note } : {}) } : l));
+        if (!x) return [...c, { productId: id, quantity: Math.min(99, qty), ...(note ? { note } : {}), ...(isAiUpsell ? { isAiUpsell: true } : {}) }];
+        return c.map((l) => (l === x ? { ...l, quantity: Math.min(99, l.quantity + qty), ...(note ? { note } : {}), ...(isAiUpsell || l.isAiUpsell ? { isAiUpsell: true } : {}) } : l));
       });
     },
     setQty: (id, q) => setCart((c) => (q <= 0 ? c.filter((l) => l.productId !== id) : c.map((l) => (l.productId === id ? { ...l, quantity: Math.min(99, q) } : l)))),

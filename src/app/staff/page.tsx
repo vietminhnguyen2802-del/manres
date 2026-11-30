@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Bell, Settings, LogOut, Flame, Wind, Utensils, Droplets, BellRing, Receipt, ClipboardList, Clock, Timer, CheckCheck, Gauge, Users, X, LayoutDashboard, KeyRound } from "lucide-react";
+import { Bell, Settings, LogOut, Flame, Wind, Utensils, Droplets, BellRing, Receipt, ClipboardList, Clock, Timer, CheckCheck, Gauge, Users, X, LayoutDashboard, KeyRound, BookOpen, Send } from "lucide-react";
 import { useApp } from "@/components/Providers";
 import { LangToggle, Logo } from "@/components/Header";
 import { Sheet } from "@/components/ui";
@@ -27,6 +27,34 @@ export default function Staff() {
   const [alert, setAlert] = useState<string | null>(null), [showSet, setShowSet] = useState(false), [now, setNow] = useState(Date.now());
   const [cfg, setCfg] = useState({ sound: true, volume: 0.5, visual: true });
   const [pwOpen, setPwOpen] = useState(false), [pw, setPw] = useState({ current: "", next: "" });
+  const [sopOpen, setSopOpen] = useState(false), [sopData, setSopData] = useState<any>(null), [sopQ, setSopQ] = useState(""), [sopAns, setSopAns] = useState(""), [quizPick, setQuizPick] = useState<Record<string, number>>({});
+  const [availOpen, setAvailOpen] = useState(false), [availItems, setAvailItems] = useState<any[]>([]);
+  const openAvail = async () => {
+    setAvailOpen(true);
+    const r = await fetch("/api/staff/availability");
+    if (r.ok) setAvailItems((await r.json()).products ?? []);
+  };
+  const toggleAvail = async (p: any) => {
+    const r = await post("/api/staff/availability", "PATCH", { productId: p.id, is_available: !p.is_available });
+    if (r.ok) {
+      setAvailItems((list) => list.map((x) => (x.id === p.id ? { ...x, is_available: !p.is_available } : x)));
+      toast(`${p.name}: ${!p.is_available ? "Đã bật lại (Còn món)" : "Đã báo Hết món"}`);
+    }
+  };
+  const openSop = async () => {
+    setSopOpen(true);
+    if (!sopData) {
+      const r = await fetch("/api/staff/copilot");
+      if (r.ok) setSopData(await r.json());
+    }
+  };
+  const askSop = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sopQ.trim()) return;
+    const r = await post("/api/staff/copilot", "POST", { message: sopQ });
+    const j = await r.json();
+    setSopAns(j.text ?? "");
+  };
   const changePw = async (e: React.FormEvent) => {
     e.preventDefault();
     const r = await post("/api/auth/password", "POST", { currentPassword: pw.current, newPassword: pw.next });
@@ -81,7 +109,9 @@ export default function Staff() {
         <div className="mr-auto"><h1 className="text-lg font-bold leading-tight">{t("st.title")}</h1><span className="flex items-center gap-1.5 text-xs text-muted"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-60" /><span className="relative h-2 w-2 rounded-full bg-success" /></span>{t("st.live")} · {me?.name}</span></div>
         <LangToggle />
         <button className="btn-ghost btn-sm !min-h-[44px]" aria-expanded={showSet} onClick={() => setShowSet(!showSet)}><Settings size={16} />{t("st.notif")}</button>
-        {me?.role === "admin" && <Link href="/admin" className="btn-ghost btn-sm !min-h-[44px]"><LayoutDashboard size={16} />{t("ad.title")}</Link>}
+        <button className="btn-ghost btn-sm !min-h-[44px]" onClick={openAvail} data-testid="staff-avail-btn"><Utensils size={16} />Báo hết món</button>
+        <button className="btn-primary btn-sm !min-h-[44px]" onClick={openSop} data-testid="staff-sop-btn"><BookOpen size={16} />SOP &amp; Menu Quiz</button>
+        {(me?.role === "admin" || me?.role === "tenant_admin" || me?.role === "super_admin") && <Link href="/admin" className="btn-ghost btn-sm !min-h-[44px]"><LayoutDashboard size={16} />{t("ad.title")}</Link>}
         <button className="icon-btn" aria-label={t("st.myPw")} title={t("st.myPw")} onClick={() => setPwOpen(true)} data-testid="staff-pw"><KeyRound size={17} /></button>
         <button className="icon-btn" aria-label={t("logout")} title={t("logout")} onClick={logout}><LogOut size={17} /></button>
       </header>
@@ -92,6 +122,70 @@ export default function Staff() {
           <input className="input" type="password" autoComplete="new-password" minLength={8} placeholder={t("ad.newPw")} aria-label={t("ad.newPw")} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} required />
           <div className="grid grid-cols-2 gap-2"><button type="button" className="btn-ghost" onClick={() => setPwOpen(false)}>{t("cancel")}</button><button className="btn-primary">{t("ad.save")}</button></div>
         </form>
+      </Sheet>
+      <Sheet open={availOpen} onClose={() => setAvailOpen(false)} label="Báo hết món nhanh" wide>
+        <div className="space-y-4 p-6">
+          <div className="flex items-center justify-between">
+            <div><h2 className="text-xl font-bold">Báo hết món / Mở lại món</h2><p className="text-xs text-muted">Cập nhật ngay lên Menu QR và tự động ẩn khỏi gợi ý của Mia</p></div>
+            <button className="icon-btn" onClick={() => setAvailOpen(false)}><X size={18} /></button>
+          </div>
+          <div className="divide-y divide-line rounded-2xl border border-line bg-black/20">
+            {availItems.map((p) => (
+              <div key={p.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                <div><div className="font-medium">{p.name}</div><div className="text-xs text-muted">{p.category_name} · {fmt(p.price)}</div></div>
+                <label className="flex items-center gap-2 text-xs">
+                  <span className={p.is_available ? "text-green-300" : "text-red-300"}>{p.is_available ? "Còn món" : "Hết món"}</span>
+                  <input type="checkbox" role="switch" className="switch" checked={!!p.is_available} onChange={() => toggleAvail(p)} />
+                </label>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Sheet>
+      <Sheet open={sopOpen} onClose={() => setSopOpen(false)} label="SOP & Menu Quiz" wide>
+        <div className="space-y-5 p-6">
+          <div className="flex items-center justify-between">
+            <div><h2 className="text-xl font-bold">Trợ lý SOP &amp; Kiểm tra Menu Tuần</h2><p className="text-xs text-muted">Tra cứu thành phần, dị ứng, khuyến mãi đồng bộ (chỉ dành cho nhân viên)</p></div>
+            <button className="icon-btn" onClick={() => setSopOpen(false)}><X size={18} /></button>
+          </div>
+          <form onSubmit={askSop} className="flex gap-2">
+            <input className="input" placeholder="Hỏi nhanh: thành phần lẩu bò, khuyến mãi đang chạy, kịch bản khiếu nại…" value={sopQ} onChange={(e) => setSopQ(e.target.value)} />
+            <button className="btn-primary"><Send size={16} /></button>
+          </form>
+          {sopAns && <div className="whitespace-pre-wrap rounded-2xl bg-black/30 p-4 text-xs leading-relaxed text-neutral-200 ring-1 ring-inset ring-white/10">{sopAns}</div>}
+          {sopData && (
+            <>
+              <div className="space-y-2">
+                <h3 className="text-sm font-bold text-secondary">Quy trình chuẩn (SOP) &amp; Khuyến mãi Online–Offline</h3>
+                {sopData.sops.map((s: any) => (
+                  <div key={s.id} className="rounded-2xl bg-white/[.04] p-3 text-xs"><b>{s.title}</b><p className="mt-1 text-neutral-300">{s.content}</p></div>
+                ))}
+              </div>
+              <div className="space-y-3">
+                <h3 className="text-sm font-bold text-secondary">Bài kiểm tra nhanh hàng tuần (AI Quiz)</h3>
+                {sopData.quiz.map((q: any) => (
+                  <div key={q.id} className="rounded-2xl bg-black/25 p-3.5 text-xs space-y-2">
+                    <div className="font-semibold">{q.question}</div>
+                    <div className="grid gap-1.5 sm:grid-cols-2">
+                      {q.options.map((op: string, idx: number) => {
+                        const chosen = quizPick[q.id];
+                        const isRight = chosen != null && idx === q.correctIndex;
+                        const isWrong = chosen === idx && idx !== q.correctIndex;
+                        return (
+                          <button key={idx} type="button" onClick={() => setQuizPick({ ...quizPick, [q.id]: idx })}
+                            className={`rounded-xl border px-3 py-2 text-left transition ${isRight ? "border-success bg-success/20 text-green-200" : isWrong ? "border-danger bg-danger/20 text-red-200" : "border-white/10 bg-white/[.03] hover:bg-white/10"}`}>
+                            {op}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {quizPick[q.id] != null && <div className="text-[11px] text-secondary">💡 {q.explain}</div>}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
       </Sheet>
       {showSet && (
         <div className="card flex flex-wrap items-center gap-5 p-4 text-sm">

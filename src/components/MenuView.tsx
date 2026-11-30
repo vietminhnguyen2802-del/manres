@@ -98,7 +98,7 @@ export function MenuView({ group, title, eyebrow }: { group?: string; title: str
       </div>
 
       {sections.length > 1 && (
-        <div className="sticky top-[60px] z-30 -mx-4 mb-4 border-b border-line bg-bg/85 px-4 py-2.5 backdrop-blur-xl sm:-mx-6 sm:px-6">
+        <div className="sticky top-16 z-30 -mx-4 mb-4 border-b border-line bg-bg/85 px-4 py-2.5 backdrop-blur-xl sm:-mx-6 sm:px-6">
           <div ref={tabsRef} className="no-scrollbar flex gap-2 overflow-x-auto" role="tablist" aria-label={t("ad.category")}>
             {sections.map(({ c, items }) => (
               <button key={c.slug} role="tab" aria-selected={activeCat === c.slug} data-cat={c.slug} data-testid={`cat-${c.slug}`} onClick={() => jump(c.slug)} className={activeCat === c.slug ? "pill-on" : "pill-off"}>

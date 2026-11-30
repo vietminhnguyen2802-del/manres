@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Flame, Droplets, Utensils, BellRing, Receipt, Wind, QrCode, Clock, Check, X, ChefHat, Loader2 } from "lucide-react";
+import { Flame, Droplets, Utensils, BellRing, Receipt, Wind, QrCode, Clock, Check, X, ChefHat, Loader2, Star, Award } from "lucide-react";
 import { useApp } from "@/components/Providers";
 import { Sheet, timeAgo } from "@/components/ui";
 import { useSSE } from "@/lib/useSSE";
@@ -42,11 +42,14 @@ export default function Page() {
   const patch = (u: string, body: unknown) => fetch(u, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(load);
 
   if (!table) return (
-    <div className="mx-auto grid max-w-md place-items-center gap-4 py-12 text-center">
-      <span className="grid h-20 w-20 place-items-center rounded-3xl bg-secondary/10 ring-1 ring-secondary/30"><QrCode size={38} className="text-secondary" /></span>
-      <h1 className="text-2xl font-bold">{t("nav.table")}</h1><p className="text-muted">{t("noTable")}</p>
-      <Link href="/menu" className="btn-primary">{t("cta.explore")}</Link>
-      {!!orders?.length && <OrderList orders={orders} onCancel={(id) => patch(`/api/orders/${id}`, { status: "cancelled" })} />}
+    <div className="space-y-8 py-6">
+      <div className="mx-auto grid max-w-md place-items-center gap-4 py-6 text-center">
+        <span className="grid h-20 w-20 place-items-center rounded-3xl bg-secondary/10 ring-1 ring-secondary/30"><QrCode size={38} className="text-secondary" /></span>
+        <h1 className="text-2xl font-bold">{t("nav.table")}</h1><p className="text-muted">{t("noTable")}</p>
+        <Link href="/menu" className="btn-primary">{t("cta.explore")}</Link>
+        {!!orders?.length && <OrderList orders={orders} onCancel={(id) => patch(`/api/orders/${id}`, { status: "cancelled" })} />}
+      </div>
+      <GuestLoyaltyAndReview />
     </div>
   );
 
@@ -124,6 +127,8 @@ export default function Page() {
           : <OrderList orders={orders ?? []} onCancel={(id) => patch(`/api/orders/${id}`, { status: "cancelled" })} />}
       </section>
 
+      <GuestLoyaltyAndReview />
+
       <Sheet open={!!confirm} onClose={() => setConfirm(null)} label={t("confirmReq")}>
         {confirm && (() => { const I = ICONS[confirm]; return (
           <div className="space-y-5 p-6 text-center">
@@ -169,5 +174,68 @@ function OrderList({ orders, onCancel }: { orders: any[]; onCancel: (id: string)
         );
       })}
     </div>
+  );
+}
+
+function GuestLoyaltyAndReview() {
+  const { toast } = useApp();
+  const [rating, setRating] = useState(5), [comment, setComment] = useState(""), [sent, setSent] = useState(false), [busy, setBusy] = useState(false);
+  const [loyalty, setLoyalty] = useState<{ stamps: number; points: number; name?: string }>({ stamps: 1, points: 0 });
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.user) setLoyalty({ stamps: Number(j.user.loyalty_stamps || 0), points: Number(j.user.loyalty_points || 0), name: j.user.name });
+      })
+      .catch(() => {});
+  }, [sent]);
+
+  async function submitReview(e: React.FormEvent) {
+    e.preventDefault();
+    if (!comment.trim()) return;
+    setBusy(true);
+    const r = await fetch("/api/reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rating, comment }) });
+    setBusy(false);
+    if (r.ok) { setSent(true); setComment(""); toast("Cảm ơn đánh giá của bạn! (+20 điểm tích sản)"); }
+  }
+
+  const filled = Math.min(5, Math.max(0, loyalty.stamps));
+  return (
+    <section className="grid gap-4 md:grid-cols-2">
+      <div className="card space-y-3 p-5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-bold text-secondary"><Award size={18} />Thẻ Tích Dấu Khám Phá 5 Vị Lẩu</div>
+          {loyalty.points > 0 && <span className="chip bg-secondary/15 text-secondary">{loyalty.points} điểm</span>}
+        </div>
+        <p className="text-xs text-muted">
+          {loyalty.name ? `${loyalty.name}: đã tích ${filled}/5 dấu.` : "Đăng nhập khách hàng để tích lũy dấu & điểm."} Đủ 5 dấu nhận ngay 1 nồi Lẩu Kim Chi miễn phí!
+        </p>
+        <div className="flex gap-2 pt-1">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <span key={n} className={`grid h-11 flex-1 place-items-center rounded-2xl border text-xs font-bold ${n <= filled ? "border-secondary bg-secondary/20 text-secondary" : "border-dashed border-white/15 text-muted"}`}>
+              {n <= filled ? "✓" : `Lần ${n}`}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <form onSubmit={submitReview} className="card space-y-3 p-5">
+        <div className="flex items-center justify-between">
+          <span className="font-bold">Gửi đánh giá (AI CRM 3 trục)</span>
+          <div className="flex gap-1">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button key={n} type="button" onClick={() => setRating(n)} aria-label={`${n} star`} className="p-0.5">
+                <Star size={18} className={n <= rating ? "fill-secondary text-secondary" : "text-neutral-600"} />
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <input className="input" placeholder="Chia sẻ cảm nhận về món ăn, tốc độ phục vụ…" value={comment} onChange={(e) => setComment(e.target.value)} />
+          <button className="btn-primary shrink-0" disabled={busy || !comment.trim()}>{sent ? "Đã gửi ✓" : "Gửi"}</button>
+        </div>
+      </form>
+    </section>
   );
 }
